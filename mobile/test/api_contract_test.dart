@@ -62,5 +62,10 @@ void main() {
     expect(before.remaining - after.remaining, 115000);
     final listed = await api.listTransactions();
     expect(listed.map((t) => t.amount), containsAll([35000, 80000]));
+
+    // Xoá một giao dịch: quỹ được trả lại đúng số tiền đó.
+    await api.deleteTransaction(saved.first.id);
+    final afterDelete = await api.getSummary();
+    expect(afterDelete.remaining - after.remaining, saved.first.amount);
   }, skip: _skip);
 }

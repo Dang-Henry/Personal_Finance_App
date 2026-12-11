@@ -17,6 +17,9 @@ abstract interface class FinanceApi {
     String inputMethod,
     List<ConfirmDraft> drafts,
   );
+
+  /// Xoá giao dịch của chính user (404 nếu không tồn tại / của user khác).
+  Future<void> deleteTransaction(String id);
   Future<UserSettings> getSettings();
   Future<void> updateSettings(UserSettings settings);
 }
@@ -74,6 +77,11 @@ class HttpFinanceApi implements FinanceApi {
       for (final t in _list(resp))
         TransactionRecord.fromJson(t as Map<String, dynamic>),
     ];
+  }
+
+  @override
+  Future<void> deleteTransaction(String id) async {
+    await _dio.delete('/transactions/$id');
   }
 
   @override

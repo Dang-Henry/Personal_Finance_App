@@ -43,7 +43,7 @@ class _SettingsDialogState extends State<_SettingsDialog> {
   /// Ô trống = 0. Ô có chữ nhưng đọc không ra số hợp lệ (sai định dạng, vượt 10^12) = null,
   /// để báo lỗi tại ô đó và khoá Lưu thay vì lặng lẽ lưu thành 0.
   static int? _value(TextEditingController c) =>
-      c.text.trim().isEmpty ? 0 : parseAmountInput(c.text);
+      c.text.trim().isEmpty ? 0 : parseAmountInput(c.text, allowZero: true);
 
   bool get _allValid =>
       [_income, _fixed, _savings].every((c) => _value(c) != null);

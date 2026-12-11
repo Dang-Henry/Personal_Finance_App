@@ -32,7 +32,7 @@ int fundOnScreen(WidgetTester tester) {
   final text = tester
       .widget<Text>(find.byKey(const Key('fund-remaining')))
       .data!;
-  final value = parseAmountInput(text)!;
+  final value = parseAmountInput(text, allowZero: true)!;
   return text.startsWith('-') ? -value : value;
 }
 

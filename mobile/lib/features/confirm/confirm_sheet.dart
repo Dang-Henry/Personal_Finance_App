@@ -33,11 +33,15 @@ Future<bool> showConfirmSheet(
 /// Giới hạn của backend (ConfirmRequest.transactions max_length=20).
 const maxTransactionsPerSave = 20;
 
+/// Giới hạn của backend (ConfirmItemIn.note max_length=500).
+const maxNoteLength = 500;
+
 class _Draft {
   _Draft(this.source, Set<int> knownCategoryIds)
     : amount = TextEditingController(
         text: source.amount == null ? '' : groupDigits(source.amount!),
       ),
+      note = TextEditingController(text: source.note),
       // Danh mục đề xuất không có trong danh sách thì để trống, buộc người dùng chọn.
       categoryId = knownCategoryIds.contains(source.categoryId)
           ? source.categoryId
@@ -48,7 +52,13 @@ class _Draft {
   final String id = const Uuid().v4();
   final ProposedTransaction source;
   final TextEditingController amount;
+  final TextEditingController note;
   int? categoryId;
+
+  void dispose() {
+    amount.dispose();
+    note.dispose();
+  }
 
   bool get isValid =>
       parseAmountInput(amount.text) != null && categoryId != null;
@@ -79,6 +89,10 @@ class _ConfirmSheetState extends State<ConfirmSheet> {
     for (final t in widget.result.transactions)
       _Draft(t, {for (final c in widget.categories) c.id}),
   ];
+
+  /// Thẻ đã bỏ: giữ controller tới khi sheet đóng mới dispose, vì ô nhập của thẻ còn
+  /// trên cây widget trong khung hình đang dựng lại.
+  final List<_Draft> _removed = [];
   bool _saving = false;
   String? _error;
 
@@ -92,8 +106,8 @@ class _ConfirmSheetState extends State<ConfirmSheet> {
 
   @override
   void dispose() {
-    for (final d in _drafts) {
-      d.amount.dispose();
+    for (final d in [..._drafts, ..._removed]) {
+      d.dispose();
     }
     super.dispose();
   }
@@ -109,7 +123,7 @@ class _ConfirmSheetState extends State<ConfirmSheet> {
           id: d.id,
           amount: parseAmountInput(d.amount.text)!,
           categoryId: d.categoryId!,
-          note: d.source.note,
+          note: d.note.text.trim(),
           transactionDate: d.source.transactionDate,
           parsedBy: d.source.parsedBy,
           confidenceScore: d.source.confidenceScore,
@@ -169,7 +183,7 @@ class _ConfirmSheetState extends State<ConfirmSheet> {
                     categories: widget.categories,
                     onChanged: () => setState(() {}),
                     onRemove: () =>
-                        setState(() => _drafts.removeAt(i).amount.dispose()),
+                        setState(() => _removed.add(_drafts.removeAt(i))),
                   ),
                 ),
               ),
@@ -254,9 +268,8 @@ class _DraftCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    draft.source.note.isEmpty
-                        ? 'Giao dịch ${index + 1}'
-                        : draft.source.note,
+                    'Giao dịch ${index + 1} · ngày '
+                    '${_shortDate(draft.source.transactionDate)}',
                     style: theme.textTheme.titleMedium,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -326,10 +339,15 @@ class _DraftCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                'Ngày ${_shortDate(draft.source.transactionDate)}',
-                style: theme.textTheme.bodySmall,
+              padding: const EdgeInsets.only(right: 8, top: 4),
+              child: TextFormField(
+                key: ValueKey('confirm-note-${draft.id}'),
+                controller: draft.note,
+                maxLength: maxNoteLength,
+                decoration: const InputDecoration(
+                  labelText: 'Ghi chú',
+                  counterText: '',
+                ),
               ),
             ),
           ],

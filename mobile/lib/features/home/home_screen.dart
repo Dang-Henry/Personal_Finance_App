@@ -93,22 +93,25 @@ class _HomeScreenState extends State<HomeScreen> {
     if (text.isEmpty || _parsing) return;
     setState(() => _parsing = true);
     final ParseResult result;
+    List<Category>? categories;
     try {
       result = await widget.api.parse(text, 'text');
+      if (result.transactions.isNotEmpty) {
+        categories = await _ensureCategories();
+      }
     } catch (e) {
       _toast(describeError(e));
       return;
     } finally {
-      // Chỉ xoay chờ trong lúc gọi /parse, không kéo dài khi sheet xác nhận đang mở.
+      // Khoá nút Gửi suốt lúc gọi /parse và tải lại danh mục; mở khoá trước khi hiện sheet.
       if (mounted) setState(() => _parsing = false);
     }
     if (!mounted) return;
     if (result.transactions.isEmpty) {
-      _toast('Không tìm thấy giao dịch nào trong câu này.');
+      _toast(result.aiError ?? 'Không tìm thấy giao dịch nào trong câu này.');
       return;
     }
-    final categories = await _ensureCategories();
-    if (categories == null || !mounted) return;
+    if (categories == null) return;
     try {
       final saved = await showConfirmSheet(
         context,
@@ -119,9 +122,10 @@ class _HomeScreenState extends State<HomeScreen> {
         categories: categories,
       );
       if (saved) {
+        // Báo ngay khi lưu xong; số liệu tải lại sau (lỗi tải lại có cảnh báo riêng).
         _entry.clear();
-        await _load();
         _toast('Đã lưu giao dịch.');
+        await _load();
       }
     } catch (e) {
       _toast(describeError(e));
@@ -138,6 +142,40 @@ class _HomeScreenState extends State<HomeScreen> {
       _toast(describeError(e));
     } finally {
       _isOpeningSettings = false;
+    }
+  }
+
+  /// Hỏi lại rồi gọi DELETE. Trả về true khi đã xoá trên server (Dismissible mới gỡ dòng).
+  Future<bool> _confirmDelete(TransactionRecord t) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xoá giao dịch này?'),
+        content: Text(
+          '${t.note?.isNotEmpty == true ? t.note! : _categoryName(t.categoryId)} · '
+          '${formatVnd(t.amount)}',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('delete-cancel'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Huỷ'),
+          ),
+          FilledButton(
+            key: const Key('delete-confirm'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Xoá'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return false;
+    try {
+      await widget.api.deleteTransaction(t.id);
+      return true;
+    } catch (e) {
+      _toast(describeError(e));
+      return false;
     }
   }
 
@@ -211,20 +249,35 @@ class _HomeScreenState extends State<HomeScreen> {
               )
             else
               for (final t in _recent.take(30))
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    t.note?.isNotEmpty == true
-                        ? t.note!
-                        : _categoryName(t.categoryId),
-                  ),
-                  subtitle: Text(
-                    '${_categoryName(t.categoryId)} · ${_ddmm(t.transactionDate)}',
-                  ),
-                  trailing: Text(
-                    formatVnd(t.amount),
-                    style: const TextStyle(
-                      fontFeatures: [FontFeature.tabularFigures()],
+                Dismissible(
+                  key: ValueKey('tx-${t.id}'),
+                  direction: DismissDirection.endToStart,
+                  background: const _DeleteBackground(),
+                  confirmDismiss: (_) => _confirmDelete(t),
+                  onDismissed: (_) {
+                    setState(
+                      () => _recent = [
+                        for (final r in _recent)
+                          if (r.id != t.id) r,
+                      ],
+                    );
+                    _load();
+                  },
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      t.note?.isNotEmpty == true
+                          ? t.note!
+                          : _categoryName(t.categoryId),
+                    ),
+                    subtitle: Text(
+                      '${_categoryName(t.categoryId)} · ${_ddmm(t.transactionDate)}',
+                    ),
+                    trailing: Text(
+                      formatVnd(t.amount),
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),
@@ -419,4 +472,19 @@ class _EntryBar extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _DeleteBackground extends StatelessWidget {
+  const _DeleteBackground();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      color: scheme.errorContainer,
+      alignment: Alignment.centerRight,
+      padding: const EdgeInsets.only(right: 16),
+      child: Icon(Icons.delete_outline, color: scheme.onErrorContainer),
+    );
+  }
 }

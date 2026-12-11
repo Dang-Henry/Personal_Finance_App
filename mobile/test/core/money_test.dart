@@ -28,6 +28,14 @@ void main() {
       expect(parseAmountInput('99999999999999999999'), isNull);
     });
 
+    test('allowZero accepts 0 but still rejects bad input', () {
+      expect(parseAmountInput('0', allowZero: true), 0);
+      expect(parseAmountInput('0đ', allowZero: true), 0);
+      expect(parseAmountInput('', allowZero: true), isNull);
+      expect(parseAmountInput('.', allowZero: true), isNull);
+      expect(parseAmountInput('1.000.000.000.001', allowZero: true), isNull);
+    });
+
     test('rejects empty, zero and non-numeric input', () {
       expect(parseAmountInput(''), isNull);
       expect(parseAmountInput('0'), isNull);

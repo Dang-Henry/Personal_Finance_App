@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Bản release cũng cần gọi backend (debug/profile đã có sẵn quyền này). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="personal_finance_app"
         android:name="${applicationName}"

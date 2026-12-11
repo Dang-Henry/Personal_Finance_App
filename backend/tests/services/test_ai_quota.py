@@ -45,3 +45,11 @@ def test_used_today_counts_reservations(db_session):
     ai_usage_repository.try_reserve(db_session, user.id, DAY, limit=10)
     ai_usage_repository.try_reserve(db_session, user.id, DAY, limit=10)
     assert ai_usage_repository.used_on(db_session, user.id, DAY) == 2
+
+
+def test_zero_or_negative_limit_never_reserves(db_session):
+    # Đặt AI_DAILY_LIMIT_PER_USER=0 (tắt AI) thì không được gọi Gemini lần nào.
+    user = make_user(db_session)
+    for limit in (0, -1):
+        assert ai_usage_repository.try_reserve(db_session, user.id, DAY, limit=limit) is False
+    assert ai_usage_repository.used_on(db_session, user.id, DAY) == 0

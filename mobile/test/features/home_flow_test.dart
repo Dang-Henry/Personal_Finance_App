@@ -20,6 +20,11 @@ class FakeFinanceApi implements FinanceApi {
   int failSummary = 0;
   int settingsUpdates = 0;
   Completer<void>? settingsGate;
+  Completer<void>? summaryGate;
+  Completer<void>? categoriesGate;
+  String? parseAiError;
+  int parseCalls = 0;
+  final deleted = <String>[];
   String? lastRaw;
   List<ProposedTransaction> proposals = const [
     ProposedTransaction(
@@ -71,6 +76,7 @@ class FakeFinanceApi implements FinanceApi {
 
   @override
   Future<BudgetSummary> getSummary() async {
+    if (summaryGate != null) await summaryGate!.future;
     if (failSummary > 0) {
       failSummary--;
       throw StateError('hết thời gian chờ');
@@ -95,6 +101,7 @@ class FakeFinanceApi implements FinanceApi {
 
   @override
   Future<List<Category>> getCategories() async {
+    if (categoriesGate != null) await categoriesGate!.future;
     if (failCategories > 0) {
       failCategories--;
       throw StateError('mạng chập chờn');
@@ -117,11 +124,12 @@ class FakeFinanceApi implements FinanceApi {
   @override
   Future<ParseResult> parse(String rawInput, String inputMethod) async {
     lastRaw = rawInput;
+    parseCalls++;
     return ParseResult(
       transactions: proposals,
-      route: 'ok',
+      route: parseAiError == null ? 'ok' : 'ask_user',
       signals: const [],
-      aiError: null,
+      aiError: parseAiError,
     );
   }
 
@@ -138,6 +146,12 @@ class FakeFinanceApi implements FinanceApi {
     }
     saved.addAll(drafts);
     return listTransactions();
+  }
+
+  @override
+  Future<void> deleteTransaction(String id) async {
+    deleted.add(id);
+    saved.removeWhere((d) => d.id == id);
   }
 
   @override
@@ -180,6 +194,7 @@ void main() {
   keyboardTests();
   reviewTests();
   day5ReviewTests();
+  preDay6Tests();
 
   testWidgets('home shows the remaining guilt-free fund', (tester) async {
     await pumpHome(tester, FakeFinanceApi());
@@ -572,5 +587,157 @@ void day5ReviewTests() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AlertDialog), findsOneWidget);
+  });
+}
+
+Future<void> openSettings(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('open-settings')));
+  await tester.pumpAndSettle();
+}
+
+void preDay6Tests() {
+  // Điểm 1: gõ "0" vào ô cài đặt là hợp lệ (giống để trống).
+  testWidgets('typing 0 in a settings field is accepted', (tester) async {
+    final api = FakeFinanceApi();
+    await pumpHome(tester, api);
+    await openSettings(tester);
+    await tester.enterText(find.byKey(const Key('settings-fixed')), '0');
+    await tester.enterText(find.byKey(const Key('settings-savings')), '0');
+    await tester.pump();
+
+    expect(find.text('Số tiền không hợp lệ'), findsNothing);
+    await tester.tap(find.byKey(const Key('settings-save')));
+    await tester.pumpAndSettle();
+    expect(api.settingsUpdates, 1);
+    expect(api.settings.fixedExpenses, 0);
+  });
+
+  // Điểm 2a: đang tải lại danh mục thì nút Gửi vẫn bị khoá (không gọi parse 2 lần).
+  testWidgets('send stays locked while categories reload', (tester) async {
+    final api = FakeFinanceApi()..failCategories = 1;
+    await pumpHome(tester, api);
+    api.categoriesGate = Completer<void>();
+
+    await tester.enterText(find.byKey(const Key('entry-field')), 'cà phê 35k');
+    await tester.tap(find.byKey(const Key('entry-send')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('entry-send')));
+    await tester.pump();
+    expect(api.parseCalls, 1);
+
+    api.categoriesGate!.complete();
+    await tester.pumpAndSettle();
+    expect(confirmField('card'), findsNWidgets(2));
+  });
+
+  // Điểm 2b: không có giao dịch thì hiện lý do từ AI nếu có.
+  testWidgets('an empty parse shows the AI message when there is one', (
+    tester,
+  ) async {
+    final api = FakeFinanceApi()
+      ..proposals = const []
+      ..parseAiError = 'Bạn đã dùng hết 10 lượt AI hôm nay.';
+    await pumpHome(tester, api);
+    await submitText(tester, 'mua gì đó');
+    expect(find.text('Bạn đã dùng hết 10 lượt AI hôm nay.'), findsOneWidget);
+  });
+
+  // Điểm 2c: lưu xong thì xoá ô nhập và báo ngay, không chờ tải lại số liệu.
+  testWidgets('saving clears the entry and confirms before reloading', (
+    tester,
+  ) async {
+    final api = FakeFinanceApi();
+    await pumpHome(tester, api);
+    await submitText(tester, 'cà phê 35k, đổ xăng 80k');
+    api.summaryGate = Completer<void>();
+
+    await tester.tap(find.byKey(const Key('confirm-save')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('Đã lưu giao dịch.'), findsOneWidget);
+    final entry = tester.widget<TextField>(
+      find.byKey(const Key('entry-field')),
+    );
+    expect(entry.controller!.text, isEmpty);
+
+    api.summaryGate!.complete();
+    await tester.pumpAndSettle();
+  });
+
+  // Điểm 3a: bỏ thẻ đang được sửa không gây lỗi controller đã dispose.
+  testWidgets('removing a card while editing it raises no errors', (
+    tester,
+  ) async {
+    final api = FakeFinanceApi();
+    await pumpHome(tester, api);
+    await submitText(tester, 'cà phê 35k, đổ xăng 80k');
+
+    await tester.tap(confirmField('amount', 0));
+    await tester.enterText(confirmField('amount', 0), '36.000');
+    await tester.tap(confirmField('remove', 0));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    Navigator.of(tester.element(confirmField('card', 0))).pop();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  // Điểm 3b: sửa ghi chú ngay trên thẻ, tối đa 500 ký tự.
+  testWidgets('the note can be edited on the card and is saved', (
+    tester,
+  ) async {
+    final api = FakeFinanceApi();
+    await pumpHome(tester, api);
+    await submitText(tester, 'cà phê 35k, đổ xăng 80k');
+
+    await tester.enterText(confirmField('note', 0), 'cà phê với khách');
+    await tester.enterText(confirmField('note', 1), 'x' * 600);
+    await tester.tap(find.byKey(const Key('confirm-save')));
+    await tester.pumpAndSettle();
+
+    expect(api.saved[0].note, 'cà phê với khách');
+    expect(api.saved[1].note.length, 500);
+  });
+
+  // Điểm 4: vuốt để xoá giao dịch, có xác nhận, xoá xong cập nhật quỹ.
+  Future<void> saveTwo(WidgetTester tester, FakeFinanceApi api) async {
+    await pumpHome(tester, api);
+    await submitText(tester, 'cà phê 35k, đổ xăng 80k');
+    await tester.tap(find.byKey(const Key('confirm-save')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('swiping a transaction and confirming deletes it', (
+    tester,
+  ) async {
+    final api = FakeFinanceApi();
+    await saveTwo(tester, api);
+    expect(find.text('1.885.000đ'), findsWidgets);
+    final id = api.saved.first.id;
+
+    await tester.drag(find.byKey(ValueKey('tx-$id')), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('delete-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(api.deleted, [id]);
+    expect(find.byKey(ValueKey('tx-$id')), findsNothing);
+    expect(find.text('1.920.000đ'), findsWidgets);
+  });
+
+  testWidgets('cancelling the delete keeps the transaction', (tester) async {
+    final api = FakeFinanceApi();
+    await saveTwo(tester, api);
+    final id = api.saved.first.id;
+
+    await tester.drag(find.byKey(ValueKey('tx-$id')), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('delete-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(api.deleted, isEmpty);
+    expect(find.byKey(ValueKey('tx-$id')), findsOneWidget);
   });
 }
