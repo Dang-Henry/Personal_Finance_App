@@ -1,0 +1,625 @@
+{
+  "version": "1.0.0",
+  "description": "Bộ 30 test cases tiếng Việt cho Hybrid Parser (90% Regex/Backend + 10% Gemini Flash Fallback)",
+  "reference_date_rule": "date_offset_days: 0 = hôm nay, -1 = hôm qua, -2 = hôm kia (tính theo múi giờ Asia/Ho_Chi_Minh)",
+  "test_cases": [
+    {
+      "id": "TC01",
+      "group": "simple",
+      "input_method": "voice",
+      "raw_input": "sáng ăn phở 50k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 50000,
+            "category_id": "an_uong",
+            "note": "ăn phở",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Câu ngắn tiêu chuẩn, hậu tố k"
+    },
+    {
+      "id": "TC02",
+      "group": "simple",
+      "input_method": "text",
+      "raw_input": "uống highlands 65000",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 65000,
+            "category_id": "ca_phe_giai_tri",
+            "note": "uống highlands",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Số nguyên đầy đủ không có đơn vị"
+    },
+    {
+      "id": "TC03",
+      "group": "simple",
+      "input_method": "voice",
+      "raw_input": "đóng tiền thuê nhà 4.5 triệu",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 4500000,
+            "category_id": "nha_cua_hoa_don",
+            "note": "tiền thuê nhà",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Số thập phân kết hợp đơn vị triệu, danh mục cố định (is_fixed=true)"
+    },
+    {
+      "id": "TC04",
+      "group": "simple",
+      "input_method": "text",
+      "raw_input": "mua thuốc ở nhà thuốc long châu 185.000đ",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 185000,
+            "category_id": "suc_khoe",
+            "note": "mua thuốc nhà thuốc long châu",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Dấu chấm phân cách hàng nghìn + ký hiệu đ"
+    },
+    {
+      "id": "TC05",
+      "group": "simple",
+      "input_method": "voice",
+      "raw_input": "mua sách ở fahasa 240 nghìn",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 240000,
+            "category_id": "giao_duc_phat_trien",
+            "note": "mua sách fahasa",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Đơn vị nghìn viết đầy đủ"
+    },
+    {
+      "id": "TC06",
+      "group": "slang",
+      "input_method": "voice",
+      "raw_input": "trưa ăn cơm tấm hết 45 cành",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 45000,
+            "category_id": "an_uong",
+            "note": "ăn cơm tấm",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tiếng lóng 'cành' = 1.000đ"
+    },
+    {
+      "id": "TC07",
+      "group": "slang",
+      "input_method": "voice",
+      "raw_input": "đi siêu thị winmart mua đồ hết 2 trăm rưỡi",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 250000,
+            "category_id": "tap_hoa_sieu_thi",
+            "note": "siêu thị winmart",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Cấu trúc 'X trăm rưỡi' = 250.000đ"
+    },
+    {
+      "id": "TC08",
+      "group": "slang",
+      "input_method": "voice",
+      "raw_input": "chốt đơn shopee đôi giày hết 1 củ rưỡi",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 1500000,
+            "category_id": "mua_sam",
+            "note": "shopee đôi giày",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tiếng lóng 'củ rưỡi' = 1.500.000đ"
+    },
+    {
+      "id": "TC09",
+      "group": "slang",
+      "input_method": "voice",
+      "raw_input": "mừng đám cưới thằng bạn 5 lít",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 500000,
+            "category_id": "hieu_hi_qua_tang",
+            "note": "mừng đám cưới",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tiếng lóng 'lít' = 100.000đ khi không đi kèm xăng/nước"
+    },
+    {
+      "id": "TC10",
+      "group": "slang",
+      "input_method": "voice",
+      "raw_input": "cắt tóc gội đầu mất 2 xị",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 200000,
+            "category_id": "suc_khoe",
+            "note": "cắt tóc gội đầu",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tiếng lóng miền Nam 'xị' = 100.000đ"
+    },
+    {
+      "id": "TC11",
+      "group": "slang",
+      "input_method": "voice",
+      "raw_input": "đóng tiền gym hết 1 triệu 2",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 1200000,
+            "category_id": "suc_khoe",
+            "note": "đóng tiền gym",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Cách nói tắt '1 triệu 2' = 1.200.000đ"
+    },
+    {
+      "id": "TC12",
+      "group": "slang",
+      "input_method": "voice",
+      "raw_input": "gửi xe mất một chục với uống trà đá năm nghìn",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 10000,
+            "category_id": "di_chuyen",
+            "note": "gửi xe",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 5000,
+            "category_id": "an_uong",
+            "note": "uống trà đá",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Số viết hoàn toàn bằng chữ ('một chục', 'năm nghìn') + tách 2 khoản"
+    },
+    {
+      "id": "TC13",
+      "group": "multi_transaction",
+      "input_method": "voice",
+      "raw_input": "sáng ăn bánh mì 25k, uống cà phê 35k, đổ xăng 80k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 25000,
+            "category_id": "an_uong",
+            "note": "ăn bánh mì",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 35000,
+            "category_id": "ca_phe_giai_tri",
+            "note": "uống cà phê",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 80000,
+            "category_id": "di_chuyen",
+            "note": "đổ xăng",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tách 3 giao dịch bằng dấu phẩy"
+    },
+    {
+      "id": "TC14",
+      "group": "multi_transaction",
+      "input_method": "voice",
+      "raw_input": "đi chợ mua thịt cá 180k rồi ghé bách hóa xanh mua nước giặt 125k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 180000,
+            "category_id": "tap_hoa_sieu_thi",
+            "note": "đi chợ mua thịt cá",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 125000,
+            "category_id": "tap_hoa_sieu_thi",
+            "note": "bách hóa xanh mua nước giặt",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tách 2 giao dịch cùng danh mục bằng từ nối 'rồi'"
+    },
+    {
+      "id": "TC15",
+      "group": "multi_transaction",
+      "input_method": "voice",
+      "raw_input": "tối đi xem phim cgv 190 cành xong đi ăn lẩu 320k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 190000,
+            "category_id": "ca_phe_giai_tri",
+            "note": "xem phim cgv",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 320000,
+            "category_id": "an_uong",
+            "note": "ăn lẩu",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tách bằng từ 'xong' + trộn tiếng lóng 'cành' và 'k'"
+    },
+    {
+      "id": "TC16",
+      "group": "multi_transaction",
+      "input_method": "voice",
+      "raw_input": "đóng tiền điện 650k tiền nước 120k và tiền mạng fpt 220k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 650000,
+            "category_id": "nha_cua_hoa_don",
+            "note": "tiền điện",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 120000,
+            "category_id": "nha_cua_hoa_don",
+            "note": "tiền nước",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 220000,
+            "category_id": "nha_cua_hoa_don",
+            "note": "tiền mạng fpt",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tách 3 khoản không có dấu phẩy giữa khoản 1 và 2 (tách theo mốc số tiền)"
+    },
+    {
+      "id": "TC17",
+      "group": "multi_transaction",
+      "input_method": "voice",
+      "raw_input": "đi xanh sm 55k thêm mua trà sữa phúc long 65k còn gửi xe 10k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 55000,
+            "category_id": "di_chuyen",
+            "note": "đi xanh sm",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 65000,
+            "category_id": "ca_phe_giai_tri",
+            "note": "trà sữa phúc long",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 10000,
+            "category_id": "di_chuyen",
+            "note": "gửi xe",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tách bằng 'thêm' và 'còn', ưu tiên keyword thương hiệu (phúc long)"
+    },
+    {
+      "id": "TC18",
+      "group": "multi_transaction",
+      "input_method": "voice",
+      "raw_input": "gia hạn chatgpt 520k với mua khóa học udemy 300k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 520000,
+            "category_id": "giao_duc_phat_trien",
+            "note": "gia hạn chatgpt",
+            "date_offset_days": 0
+          },
+          {
+            "amount": 300000,
+            "category_id": "giao_duc_phat_trien",
+            "note": "khóa học udemy",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Tách bằng từ 'với' trong nhóm công cụ/giáo dục"
+    },
+    {
+      "id": "TC19",
+      "group": "time_and_context_edge",
+      "input_method": "voice",
+      "raw_input": "đổ 2 lít xăng hết 50k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 50000,
+            "category_id": "di_chuyen",
+            "note": "đổ 2 lít xăng",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "context_exclusions: '2 lít xăng' là thể tích, KHÔNG được hiểu là 200.000đ"
+    },
+    {
+      "id": "TC20",
+      "group": "time_and_context_edge",
+      "input_method": "voice",
+      "raw_input": "mua 2 hộp sữa 1 lít ở circle k giá 72k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 72000,
+            "category_id": "tap_hoa_sieu_thi",
+            "note": "mua 2 hộp sữa 1 lít circle k",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "context_exclusions: bỏ qua '2 hộp' và '1 lít' (sữa), chỉ lấy 72k"
+    },
+    {
+      "id": "TC21",
+      "group": "time_and_context_edge",
+      "input_method": "voice",
+      "raw_input": "hôm qua tối đi nhậu với công ty hết 350k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 350000,
+            "category_id": "an_uong",
+            "note": "đi nhậu với công ty",
+            "date_offset_days": -1
+          }
+        ]
+      },
+      "test_focus": "Nhận diện thời gian 'hôm qua' -> date_offset_days = -1"
+    },
+    {
+      "id": "TC22",
+      "group": "time_and_context_edge",
+      "input_method": "voice",
+      "raw_input": "hôm kia gửi bố mẹ 3 triệu và đóng phí quản lý 450k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 3000000,
+            "category_id": "hieu_hi_qua_tang",
+            "note": "gửi bố mẹ",
+            "date_offset_days": -2
+          },
+          {
+            "amount": 450000,
+            "category_id": "nha_cua_hoa_don",
+            "note": "đóng phí quản lý",
+            "date_offset_days": -2
+          }
+        ]
+      },
+      "test_focus": "Thời gian 'hôm kia' (-2) áp dụng cho tất cả giao dịch trong câu"
+    },
+    {
+      "id": "TC23",
+      "group": "time_and_context_edge",
+      "input_method": "text",
+      "raw_input": "phí công chứng giấy tờ 150k",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 150000,
+            "category_id": "khac",
+            "note": "phí công chứng giấy tờ",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Không khớp từ khóa danh mục nào -> rơi vào danh mục 'khac' vẫn hợp lệ"
+    },
+    {
+      "id": "TC24",
+      "group": "ocr_receipt",
+      "input_method": "ocr",
+      "raw_input": "WINMART+ HA NOI\nSữa tươi TH 38,000\nTrứng gà 10 quả 35,000\nRau cải ngọt 15,000\nTạm tính: 88,000\nGiảm giá hội viên: -8,000\nTỔNG THANH TOÁN: 80,000\nTiền khách đưa: 100,000\nTiền thừa: 20,000",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 80000,
+            "category_id": "tap_hoa_sieu_thi",
+            "note": "WINMART+",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "OCR siêu thị: phải lấy đúng dòng 'TỔNG THANH TOÁN: 80,000', bỏ qua 'Tiền khách đưa: 100,000'"
+    },
+    {
+      "id": "TC25",
+      "group": "ocr_receipt",
+      "input_method": "ocr",
+      "raw_input": "HIGHLANDS COFFEE\nPhin Sữa Đá (M) x1 39.000\nTrà Sen Vàng (L) x1 55.000\nSubtotal: 94.000\nVAT (8%): 7.520\nTOTAL: 101.520 VND",
+      "expected": {
+        "requires_ai_fallback": false,
+        "transactions": [
+          {
+            "amount": 101520,
+            "category_id": "ca_phe_giai_tri",
+            "note": "HIGHLANDS COFFEE",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "OCR quán cà phê tiếng Anh/Việt lẫn lộn: bắt đúng dòng 'TOTAL: 101.520 VND'"
+    },
+    {
+      "id": "TC26",
+      "group": "ai_fallback",
+      "input_method": "voice",
+      "raw_input": "hôm qua đi ăn lẩu với nhóm 4 người hết 800k chia đều, mình trả phần mình rồi mua thêm ly trà sữa 45k",
+      "expected": {
+        "requires_ai_fallback": true,
+        "transactions": [
+          {
+            "amount": 200000,
+            "category_id": "an_uong",
+            "note": "ăn lẩu chia 4 người",
+            "date_offset_days": -1
+          },
+          {
+            "amount": 45000,
+            "category_id": "an_uong",
+            "note": "trà sữa",
+            "date_offset_days": -1
+          }
+        ]
+      },
+      "test_focus": "Cần suy luận chia tiền (800k / 4 = 200k) -> Regex phải trả confidence < 0.8 để đẩy sang Gemini Flash"
+    },
+    {
+      "id": "TC27",
+      "group": "ai_fallback",
+      "input_method": "voice",
+      "raw_input": "mua 3 ly cà phê mỗi ly 45k khao team",
+      "expected": {
+        "requires_ai_fallback": true,
+        "transactions": [
+          {
+            "amount": 135000,
+            "category_id": "ca_phe_giai_tri",
+            "note": "mua 3 ly cà phê khao team",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Cần phép nhân số lượng (3 x 45k = 135k) -> kích hoạt AI Fallback"
+    },
+    {
+      "id": "TC28",
+      "group": "ai_fallback",
+      "input_method": "voice",
+      "raw_input": "đặt cái áo khoác trên tiktok shop giá 320k nhưng áp mã giảm giá 50k với freeship",
+      "expected": {
+        "requires_ai_fallback": true,
+        "transactions": [
+          {
+            "amount": 270000,
+            "category_id": "mua_sam",
+            "note": "áo khoác tiktok shop",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Cần phép trừ mã giảm giá (320k - 50k = 270k) -> kích hoạt AI Fallback"
+    },
+    {
+      "id": "TC29",
+      "group": "ai_fallback",
+      "input_method": "voice",
+      "raw_input": "tối qua đi ăn nướng hết đâu đó gần nửa củ, gọi grab về khoảng bảy mấy nghìn không nhớ rõ cứ ghi 75k",
+      "expected": {
+        "requires_ai_fallback": true,
+        "transactions": [
+          {
+            "amount": 500000,
+            "category_id": "an_uong",
+            "note": "ăn nướng",
+            "date_offset_days": -1
+          },
+          {
+            "amount": 75000,
+            "category_id": "di_chuyen",
+            "note": "grab về",
+            "date_offset_days": -1
+          }
+        ]
+      },
+      "test_focus": "Ngôn ngữ ước lượng mơ hồ ('gần nửa củ', 'bảy mấy nghìn ... cứ ghi 75k') -> kích hoạt AI Fallback"
+    },
+    {
+      "id": "TC30",
+      "group": "ai_fallback",
+      "input_method": "voice",
+      "raw_input": "mua 2 vé xem phim hết 240k, trong đó trả hộ thằng Nam 1 vé nó chuyển khoản lại rồi nên chỉ tính phần mình thôi",
+      "expected": {
+        "requires_ai_fallback": true,
+        "transactions": [
+          {
+            "amount": 120000,
+            "category_id": "ca_phe_giai_tri",
+            "note": "vé xem phim (phần mình)",
+            "date_offset_days": 0
+          }
+        ]
+      },
+      "test_focus": "Ngữ cảnh hoàn tiền / trả hộ phức tạp -> kích hoạt AI Fallback"
+    }
+  ]
+}
