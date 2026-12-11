@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -21,4 +23,21 @@ def create_anonymous(db: Session, device_id: str) -> User:
         if existing is None:
             raise
         return existing
+    return user
+
+
+def update_settings(
+    db: Session, user: User, *, monthly_income: int, fixed_expenses: int, savings_goal: int
+) -> User:
+    """Lưu thu nhập/chi cố định/tiết kiệm.
+
+    Chỉ đóng dấu settings_updated_at (UTC) ở lần lưu đầu tiên hoặc khi có số thay đổi: app gửi
+    lại cài đặt y hệt (vd mỗi lần mở) không được xoá phần cộng dồn của quỹ.
+    """
+    new = (monthly_income, fixed_expenses, savings_goal)
+    old = (user.monthly_income, user.fixed_expenses, user.savings_goal)
+    if user.settings_updated_at is None or new != old:
+        user.monthly_income, user.fixed_expenses, user.savings_goal = new
+        user.settings_updated_at = datetime.now(UTC)
+        db.commit()
     return user

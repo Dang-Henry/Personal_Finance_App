@@ -2,11 +2,11 @@ import uuid
 from collections.abc import Sequence
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import Date, cast, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import Transaction
+from app.models import Category, Transaction
 
 
 def insert_many(db: Session, rows: list[dict]) -> None:
@@ -36,6 +36,29 @@ def get_many(db: Session, user_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> list[
         )
     }
     return [found[i] for i in dict.fromkeys(ids) if i in found]
+
+
+def sum_non_fixed_by_week(
+    db: Session, user_id: uuid.UUID, start: date, end_exclusive: date
+) -> dict[date, int]:
+    """Tổng chi ở danh mục không cố định (kể cả chưa phân loại) theo tuần trong [start, end).
+
+    Khoá là Thứ 2 của tuần (date_trunc('week') của Postgres bắt đầu từ Thứ 2).
+    """
+    monday = cast(func.date_trunc("week", Transaction.transaction_date), Date)
+    rows = db.execute(
+        select(monday, func.sum(Transaction.amount))
+        .select_from(Transaction)
+        .outerjoin(Category, Category.id == Transaction.category_id)
+        .where(
+            Transaction.user_id == user_id,
+            Transaction.transaction_date >= start,
+            Transaction.transaction_date < end_exclusive,
+            func.coalesce(Category.is_fixed, False).is_(False),
+        )
+        .group_by(monday)
+    ).all()
+    return {week: int(total) for week, total in rows}
 
 
 def list_between(

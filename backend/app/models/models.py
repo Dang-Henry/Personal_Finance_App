@@ -59,6 +59,9 @@ class User(Base):
     timezone: Mapped[str] = mapped_column(
         String(64), nullable=False, server_default="Asia/Ho_Chi_Minh"
     )
+    # Lần cuối lưu thu nhập/chi cố định/tiết kiệm (UTC). NULL = chưa cài đặt. Quỹ tuần chỉ
+    # cộng dồn từ tuần đầu tiên được cấu hình trọn vẹn sau mốc này.
+    settings_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
