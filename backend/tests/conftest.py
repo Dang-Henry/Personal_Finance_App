@@ -25,6 +25,21 @@ def db_session():
 
 
 @pytest.fixture
+def categories(db_session) -> dict[str, int]:
+    """Seed danh mục hệ thống (idempotent) và trả về map code -> id."""
+    from sqlalchemy import select
+
+    from app.models import Category
+    from app.services.category_seed import seed_categories
+
+    seed_categories(db_session)
+    rows = db_session.execute(
+        select(Category.code, Category.id).where(Category.user_id.is_(None))
+    ).all()
+    return {code: id_ for code, id_ in rows}
+
+
+@pytest.fixture
 def client(db_session):
     app.dependency_overrides[get_db] = lambda: db_session
     try:

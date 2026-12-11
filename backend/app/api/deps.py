@@ -6,14 +6,17 @@ nghiệp vụ giữ nguyên.
 """
 
 import re
+from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import get_db
 from app.models import User
 from app.repositories import user_repository
+from app.services.ai.fallback_parser import FallbackParser, GeminiFallbackParser
 
 # UUID do app sinh; cho phép chữ, số, gạch ngang để khỏi bó cứng định dạng.
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9-]{8,64}$")
@@ -61,3 +64,13 @@ def get_existing_user(db: DbSession, x_device_id: DeviceIdHeader = None) -> User
 # Router nghiệp vụ dùng: `def handler(user: CurrentUser): ...`
 CurrentUser = Annotated[User, Depends(get_current_user)]
 ExistingUser = Annotated[User, Depends(get_existing_user)]
+
+
+@lru_cache(maxsize=1)
+def get_fallback_parser() -> FallbackParser | None:
+    """Gemini fallback dùng chung; None khi chưa có GEMINI_API_KEY."""
+    return GeminiFallbackParser.from_settings(
+        api_key=settings.gemini_api_key.get_secret_value(),
+        model=settings.gemini_model,
+        timeout_ms=settings.gemini_timeout_ms,
+    )
