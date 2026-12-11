@@ -13,15 +13,14 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
+from app.core.time import today_vn, vn_date
 from app.models import User
 from app.repositories import transaction_repository
 
-VN_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 WEEKS_PER_MONTH = 4
 MAX_CARRY_WEEKS = 4
 WEEK = timedelta(days=7)
@@ -42,10 +41,6 @@ class BudgetSummary:
     # None = tuần trước chưa có ngân sách (chưa cài đặt, hoặc mới cài từ tuần này).
     last_week_available: int | None
     last_week_overspent: int
-
-
-def today_vn() -> date:
-    return datetime.now(VN_TZ).date()
 
 
 def weekly_guilt_free(
@@ -118,9 +113,7 @@ def get_summary(db: Session, user: User, today: date | None = None) -> BudgetSum
     today = today or today_vn()
     this_week = week_start(today)
     weekly, exceeds = weekly_guilt_free(user.monthly_income, user.fixed_expenses, user.savings_goal)
-    settings_since = (
-        user.settings_updated_at.astimezone(VN_TZ).date() if user.settings_updated_at else None
-    )
+    settings_since = vn_date(user.settings_updated_at) if user.settings_updated_at else None
     spent_by_week = transaction_repository.sum_non_fixed_by_week(
         db, user.id, this_week - MAX_CARRY_WEEKS * WEEK, this_week + WEEK
     )

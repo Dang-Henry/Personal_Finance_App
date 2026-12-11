@@ -6,21 +6,20 @@ trả phí; kết quả Gemini thật được kiểm ở tests/services/test_fa
 """
 
 import uuid
-from datetime import date, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import date, timedelta
 
 import pytest
 from sqlalchemy import select
 
 from app.api.deps import get_fallback_parser
+from app.core.config import settings
+from app.core.time import today_vn
 from app.main import app
-from app.models import Transaction
+from app.models import Transaction, User
 from app.services.ai.fallback_parser import AiUnavailableError
 from app.services.parser.pipeline import ParsedTransaction
 
-
-def today_vn() -> date:
-    return datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+AI_DAILY_LIMIT = settings.ai_daily_limit_per_user
 
 
 class _ScriptedAi:
@@ -294,3 +293,123 @@ def test_parse_hides_raw_ai_error_from_client_but_logs_it(
     assert body["ai_error"]
     assert "429" not in body["ai_error"] and "pfa-prod-123" not in body["ai_error"]
     assert secret in caplog.text
+
+
+# --- Giờ VN dùng chung (app/core/time.py) ----------------------------------------------------
+
+
+def test_parse_date_uses_vietnam_time_not_user_timezone(
+    client, headers, categories, use_ai, db_session
+):
+    use_ai(_ScriptedAi())
+    client.get("/users/me", headers=headers)
+    user = db_session.scalar(select(User).where(User.device_id == headers["X-Device-ID"]))
+    user.timezone = "America/Los_Angeles"
+    db_session.commit()
+
+    before = today_vn()
+    [tx] = post_parse(client, headers, "ăn phở 50k")["transactions"]
+    after = today_vn()
+    assert tx["transaction_date"] in {before.isoformat(), after.isoformat()}
+
+
+# --- Hạn mức AI mỗi ngày -----------------------------------------------------------------------
+
+COMPLEX = "ăn lẩu 4 người hết 800k chia đều"
+
+
+def ai_result():
+    return [ParsedTransaction(200_000, "an_uong", "lẩu chia 4", 0, 0.9, "ai_fallback")]
+
+
+def test_ai_is_called_at_most_daily_limit_times(client, headers, categories, use_ai):
+    ai = use_ai(_ScriptedAi(result=ai_result()))
+    bodies = [post_parse(client, headers, COMPLEX) for _ in range(AI_DAILY_LIMIT + 1)]
+
+    assert len(ai.calls) == AI_DAILY_LIMIT
+    assert all(b["route"] == "ok" for b in bodies[:AI_DAILY_LIMIT])
+    last = bodies[-1]
+    assert last["route"] == "ask_user"
+    assert "hết" in last["ai_error"] and str(AI_DAILY_LIMIT) in last["ai_error"]
+    assert [t["parsed_by"] for t in last["transactions"]] == ["regex"]
+
+
+def test_regex_parses_do_not_consume_ai_quota(client, headers, categories, use_ai):
+    ai = use_ai(_ScriptedAi(result=ai_result()))
+    for _ in range(AI_DAILY_LIMIT + 5):
+        post_parse(client, headers, "ăn phở 50k")
+    assert ai.calls == []
+    assert post_parse(client, headers, COMPLEX)["route"] == "ok"
+
+
+def test_failed_ai_calls_count_toward_quota(client, headers, categories, use_ai):
+    ai = use_ai(_ScriptedAi(error=AiUnavailableError("503")))
+    for _ in range(AI_DAILY_LIMIT + 2):
+        post_parse(client, headers, COMPLEX)
+    assert len(ai.calls) == AI_DAILY_LIMIT
+
+
+def test_ai_quota_is_per_user(client, headers, categories, use_ai):
+    ai = use_ai(_ScriptedAi(result=ai_result()))
+    for _ in range(AI_DAILY_LIMIT + 1):
+        post_parse(client, headers, COMPLEX)
+    other = {"X-Device-ID": str(uuid.uuid4())}
+    assert post_parse(client, other, COMPLEX)["route"] == "ok"
+    assert len(ai.calls) == AI_DAILY_LIMIT + 1
+
+
+# --- DELETE /transactions/{id} -------------------------------------------------------------------
+
+
+def saved_id(client, headers, categories, **kw) -> str:
+    resp = confirm(client, headers, [item(categories, **kw)])
+    assert resp.status_code == 201
+    return resp.json()[0]["id"]
+
+
+def test_delete_own_transaction_returns_204(client, headers, categories, db_session):
+    tx_id = saved_id(client, headers, categories)
+    resp = client.delete(f"/transactions/{tx_id}", headers=headers)
+
+    assert resp.status_code == 204
+    assert resp.content == b""
+    assert db_session.get(Transaction, uuid.UUID(tx_id)) is None
+
+
+def test_delete_other_users_transaction_is_404_and_keeps_it(
+    client, headers, categories, db_session
+):
+    tx_id = saved_id(client, headers, categories)
+    other = {"X-Device-ID": str(uuid.uuid4())}
+
+    assert client.delete(f"/transactions/{tx_id}", headers=other).status_code == 404
+    assert db_session.get(Transaction, uuid.UUID(tx_id)) is not None
+
+
+def test_delete_missing_transaction_is_404(client, headers):
+    assert client.delete(f"/transactions/{uuid.uuid4()}", headers=headers).status_code == 404
+
+
+def test_delete_twice_is_404_second_time(client, headers, categories):
+    tx_id = saved_id(client, headers, categories)
+    assert client.delete(f"/transactions/{tx_id}", headers=headers).status_code == 204
+    assert client.delete(f"/transactions/{tx_id}", headers=headers).status_code == 404
+
+
+def test_delete_rejects_malformed_id(client, headers):
+    assert client.delete("/transactions/not-a-uuid", headers=headers).status_code == 422
+
+
+def test_delete_updates_budget_summary(client, headers, categories):
+    client.put(
+        "/users/settings",
+        json={"monthly_income": 8_000_000, "fixed_expenses": 0, "savings_goal": 0},
+        headers=headers,
+    )
+    week = client.get("/budget/summary", headers=headers).json()
+    day = date.fromisoformat(week["week_start"]) + timedelta(days=2)
+    tx_id = saved_id(client, headers, categories, amount=70_000, day=day)
+    assert client.get("/budget/summary", headers=headers).json()["spent"] == 70_000
+
+    client.delete(f"/transactions/{tx_id}", headers=headers)
+    assert client.get("/budget/summary", headers=headers).json()["spent"] == 0

@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     gemini_timeout_ms: int = 10_000
     parser_confidence_threshold: float = 0.8
+    # Số lượt gọi Gemini tối đa mỗi user mỗi ngày (giờ VN), tính cả lượt lỗi.
+    ai_daily_limit_per_user: int = 10
 
 
 settings = Settings()

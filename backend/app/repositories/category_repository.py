@@ -27,3 +27,14 @@ def usable_ids(db: Session, user_id: uuid.UUID, ids: set[int]) -> set[int]:
             )
         )
     )
+
+
+def list_usable(db: Session, user_id: uuid.UUID) -> list[Category]:
+    """Danh mục hệ thống (trước) và danh mục riêng của user (sau), theo id."""
+    return list(
+        db.scalars(
+            select(Category)
+            .where(or_(Category.user_id.is_(None), Category.user_id == user_id))
+            .order_by(Category.user_id.is_not(None), Category.id)
+        )
+    )

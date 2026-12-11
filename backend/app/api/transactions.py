@@ -1,3 +1,4 @@
+import uuid
 from datetime import date
 from typing import Annotated
 
@@ -55,3 +56,10 @@ def list_transactions(
         raise HTTPException(422, "Chỉ truyền một trong hai tham số: date hoặc month")
     rows = transaction_service.list_transactions(db, user, day=day, month=month)
     return [TransactionOut.model_validate(t) for t in rows]
+
+
+@router.delete("/{transaction_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_transaction(transaction_id: uuid.UUID, user: CurrentUser, db: DbSession) -> None:
+    """Xoá giao dịch của chính user. 404 nếu không tồn tại hoặc thuộc user khác."""
+    if not transaction_service.delete(db, user, transaction_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Không tìm thấy giao dịch")

@@ -144,6 +144,19 @@ class Transaction(Base):
     category: Mapped["Category | None"] = relationship(back_populates="transactions")
 
 
+class AiUsageDaily(Base):
+    """Số lượt gọi Gemini của mỗi user trong một ngày (giờ VN), để giới hạn chi phí AI."""
+
+    __tablename__ = "ai_usage_daily"
+    __table_args__ = (CheckConstraint("calls >= 0", name="calls_non_negative"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    usage_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    calls: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+
+
 class WeeklyReport(Base):
     __tablename__ = "weekly_reports"
     __table_args__ = (

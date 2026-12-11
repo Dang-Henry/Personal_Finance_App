@@ -9,12 +9,12 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from app.core.time import today_vn
 from app.models import Transaction, User
 from app.services.budget import (
     MAX_CARRY_WEEKS,
     compute_summary,
     get_summary,
-    today_vn,
     week_start,
     weekly_guilt_free,
 )

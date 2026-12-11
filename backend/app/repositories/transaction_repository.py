@@ -2,7 +2,7 @@ import uuid
 from collections.abc import Sequence
 from datetime import date
 
-from sqlalchemy import Date, cast, func, select
+from sqlalchemy import Date, cast, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -75,3 +75,14 @@ def list_between(
             .order_by(Transaction.transaction_date.desc(), Transaction.created_at.desc())
         )
     )
+
+
+def delete_owned(db: Session, user_id: uuid.UUID, transaction_id: uuid.UUID) -> bool:
+    """Xoá giao dịch nếu thuộc user. Trả về False khi không có dòng nào khớp."""
+    deleted = db.execute(
+        delete(Transaction)
+        .where(Transaction.id == transaction_id, Transaction.user_id == user_id)
+        .returning(Transaction.id)
+    ).first()
+    db.commit()
+    return deleted is not None

@@ -3,14 +3,15 @@
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
-from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.core.time import today_vn
 from app.models import Transaction, User
-from app.repositories import category_repository, transaction_repository
+from app.repositories import ai_usage_repository, category_repository, transaction_repository
 from app.services.ai.fallback_parser import AiUnavailableError, FallbackParser
 from app.services.parser.pipeline import ParsedTransaction, Route, parse
 
@@ -19,6 +20,10 @@ logger = logging.getLogger(__name__)
 # Thông báo cố định gửi về app; chi tiết lỗi chỉ nằm trong log server.
 AI_NOT_CONFIGURED = "AI chưa được bật trên máy chủ. Hãy kiểm tra lại số tiền trước khi lưu."
 AI_UNAVAILABLE = "AI tạm thời không xử lý được câu này. Hãy kiểm tra lại số tiền trước khi lưu."
+AI_NO_RESULT = "AI không tìm thấy giao dịch nào. Hãy kiểm tra lại số tiền trước khi lưu."
+AI_QUOTA_EXCEEDED = (
+    "Bạn đã dùng hết {limit} lượt AI hôm nay. Hãy kiểm tra lại số tiền trước khi lưu."
+)
 
 
 class InvalidCategoryError(ValueError):
@@ -64,10 +69,6 @@ class ConfirmItem:
     id: uuid.UUID | None = None
 
 
-def today_for(user: User) -> date:
-    return datetime.now(ZoneInfo(user.timezone)).date()
-
-
 def parse_input(
     db: Session,
     user: User,
@@ -79,26 +80,18 @@ def parse_input(
     transactions: list[ParsedTransaction] = result.transactions
     route: Route = result.route
     ai_error: str | None = None
+    today = today_vn()
 
     if result.requires_ai_fallback:
-        if fallback is None:
-            logger.warning("AI fallback skipped: GEMINI_API_KEY is not configured")
-            route, ai_error = "ask_user", AI_NOT_CONFIGURED
+        ai_transactions, ai_error = _run_ai_fallback(
+            db, user, raw_input, input_method, fallback, today
+        )
+        if ai_transactions:
+            transactions, route = ai_transactions, "ok"
         else:
-            try:
-                ai_transactions = fallback.parse(raw_input, input_method)
-            except AiUnavailableError as exc:
-                # Chi tiết SDK (mã lỗi, quota, project) chỉ ghi log server, không gửi về app.
-                logger.warning("AI fallback failed: %s", exc)
-                route, ai_error = "ask_user", AI_UNAVAILABLE
-            else:
-                if ai_transactions:
-                    transactions, route = ai_transactions, "ok"
-                else:
-                    route, ai_error = "ask_user", "AI không tìm thấy giao dịch nào"
+            route = "ask_user"
 
     code_to_id = category_repository.system_code_to_id(db)
-    today = today_for(user)
     proposed = [
         ProposedTransaction(
             amount=t.amount,
@@ -113,6 +106,35 @@ def parse_input(
         for t in transactions
     ]
     return ParseOutcome(proposed, route, result.signals, ai_error)
+
+
+def _run_ai_fallback(
+    db: Session,
+    user: User,
+    raw_input: str,
+    input_method: str,
+    fallback: FallbackParser | None,
+    today: date,
+) -> tuple[list[ParsedTransaction], str | None]:
+    """Gọi Gemini nếu được phép. Trả về (giao dịch AI, thông báo lỗi cho app)."""
+    if fallback is None:
+        logger.warning("AI fallback skipped: GEMINI_API_KEY is not configured")
+        return [], AI_NOT_CONFIGURED
+
+    limit = settings.ai_daily_limit_per_user
+    if not ai_usage_repository.try_reserve(db, user.id, today, limit=limit):
+        logger.info("AI fallback skipped: user %s reached %d calls on %s", user.id, limit, today)
+        return [], AI_QUOTA_EXCEEDED.format(limit=limit)
+
+    try:
+        ai_transactions = fallback.parse(raw_input, input_method)
+    except AiUnavailableError as exc:
+        # Chi tiết SDK (mã lỗi, quota, project) chỉ ghi log server, không gửi về app.
+        logger.warning("AI fallback failed: %s", exc)
+        return [], AI_UNAVAILABLE
+    if not ai_transactions:
+        return [], AI_NO_RESULT
+    return ai_transactions, None
 
 
 def confirm(
@@ -162,11 +184,16 @@ def month_range(month: str) -> tuple[date, date]:
     return start, end
 
 
+def delete(db: Session, user: User, transaction_id: uuid.UUID) -> bool:
+    """Xoá giao dịch của chính user. False nếu không tồn tại hoặc thuộc user khác."""
+    return transaction_repository.delete_owned(db, user.id, transaction_id)
+
+
 def list_transactions(
     db: Session, user: User, *, day: date | None = None, month: str | None = None
 ) -> list[Transaction]:
     if day is not None:
         start, end = day, day + timedelta(days=1)
     else:
-        start, end = month_range(month or today_for(user).strftime("%Y-%m"))
+        start, end = month_range(month or today_vn().strftime("%Y-%m"))
     return transaction_repository.list_between(db, user.id, start, end)
