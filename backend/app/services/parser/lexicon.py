@@ -22,9 +22,67 @@ Phrase = tuple[str, ...]
 TIME_OFFSETS = {"today": 0, "yesterday": -1, "two_days_ago": -2}
 
 
+_WORD_RE = re.compile(r"[^\W\d_]+")
+# Dấu thanh (huyền, sắc, ngã, hỏi, nặng) ở dạng ký tự tổ hợp NFD.
+_TONE_MARKS = frozenset("̣̀́̃̉")
+_VOWELS = frozenset("aăâeêioôơuưy")
+_MODIFIED_VOWELS = frozenset("ăâêôơư")
+
+
 def normalize(text: str) -> str:
-    """Chữ thường + Unicode NFC (STT/OCR có thể trả về dấu ở dạng tổ hợp NFD)."""
-    return unicodedata.normalize("NFC", text).lower()
+    """Chữ thường + Unicode NFC + vị trí dấu thanh thống nhất.
+
+    STT/OCR có thể trả dấu ở dạng tổ hợp NFD, và người Việt viết cả kiểu cũ ("hoá", "khoẻ",
+    "thuỷ") lẫn kiểu mới ("hóa", "khỏe", "thủy"). Mọi từ đều được đưa về kiểu mới, và độ dài
+    chuỗi không đổi (vị trí số tiền tính trên chuỗi đã chuẩn hoá vẫn đúng).
+    """
+    text = unicodedata.normalize("NFC", text).lower()
+    return _WORD_RE.sub(lambda m: _place_tone(m.group()), text)
+
+
+def _place_tone(word: str) -> str:
+    decomposed = unicodedata.normalize("NFD", word)
+    tones = [c for c in decomposed if c in _TONE_MARKS]
+    if len(tones) != 1:
+        return word  # không dấu thanh (hoặc không phải từ tiếng Việt chuẩn): giữ nguyên
+    base = unicodedata.normalize("NFC", "".join(c for c in decomposed if c not in _TONE_MARKS))
+    target = _tone_position(base)
+    if target is None:
+        return word
+    marked = base[: target + 1] + tones[0] + base[target + 1 :]
+    return unicodedata.normalize("NFC", marked)
+
+
+def _tone_position(base: str) -> int | None:
+    """Vị trí nguyên âm mang dấu thanh trong âm tiết (đã bỏ dấu thanh), theo kiểu mới."""
+    start = 0
+    while start < len(base) and base[start] not in _VOWELS:
+        start += 1
+    # "qu" và "gi" + nguyên âm: u / i thuộc phụ âm đầu ("quả", "giá"), trừ "gì".
+    if (
+        start < len(base) - 1
+        and (
+            (base[start] == "u" and base[start - 1 : start] == "q")
+            or (base[start] == "i" and base[start - 1 : start] == "g")
+        )
+        and base[start + 1] in _VOWELS
+    ):
+        start += 1
+    end = start
+    while end < len(base) and base[end] in _VOWELS:
+        end += 1
+    cluster = range(start, end)
+    if not cluster:
+        return None
+
+    modified = [i for i in cluster if base[i] in _MODIFIED_VOWELS]
+    if modified:
+        return modified[-1]  # "được" -> ơ, "tiền" -> ê, "mưa" -> ư
+    if end < len(base):
+        return cluster[-1]  # có phụ âm cuối: "hoàng", "toán"
+    if len(cluster) == 3:
+        return cluster[1]  # "ngoài", "xoáy"
+    return cluster[0]  # âm tiết mở 1–2 nguyên âm: "hóa", "khỏe", "thủy", "của"
 
 
 def split_words(phrase: str) -> Phrase:
