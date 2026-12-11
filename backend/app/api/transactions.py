@@ -34,7 +34,10 @@ def confirm_transactions(body: ConfirmRequest, user: CurrentUser, db: DbSession)
     try:
         saved = transaction_service.confirm(db, user, body.raw_input, body.input_method, items)
     except transaction_service.InvalidCategoryError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+        # Số 422 viết thẳng: tên hằng trong starlette.status đổi giữa các phiên bản.
+        raise HTTPException(422, str(exc)) from exc
+    except transaction_service.IdConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     return [TransactionOut.model_validate(t) for t in saved]
 
 
@@ -48,5 +51,7 @@ def list_transactions(
     ] = None,
 ) -> list:
     """Giao dịch theo ngày hoặc tháng; mặc định tháng hiện tại theo giờ của user."""
+    if day is not None and month is not None:
+        raise HTTPException(422, "Chỉ truyền một trong hai tham số: date hoặc month")
     rows = transaction_service.list_transactions(db, user, day=day, month=month)
     return [TransactionOut.model_validate(t) for t in rows]

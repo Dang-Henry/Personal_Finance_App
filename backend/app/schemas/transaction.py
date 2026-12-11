@@ -2,7 +2,10 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+# Trần 1.000 tỷ VND: đủ cho chi tiêu cá nhân, và luôn nằm trong BIGINT (~9,2e18).
+MAX_AMOUNT = 10**12
 
 InputMethod = Literal["voice", "ocr", "text"]
 ParsedBy = Literal["regex", "ai_fallback"]
@@ -38,7 +41,7 @@ class ParseResponse(BaseModel):
 
 class ConfirmItemIn(BaseModel):
     id: uuid.UUID | None = Field(default=None, description="UUID do app sinh để gửi lại an toàn")
-    amount: int = Field(gt=0, strict=True)
+    amount: int = Field(gt=0, le=MAX_AMOUNT, strict=True)
     category_id: int
     note: str | None = Field(default=None, max_length=500)
     transaction_date: date
@@ -50,6 +53,13 @@ class ConfirmRequest(BaseModel):
     raw_input: RawInput
     input_method: InputMethod
     transactions: list[ConfirmItemIn] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode="after")
+    def _ids_unique_in_batch(self) -> "ConfirmRequest":
+        ids = [t.id for t in self.transactions if t.id is not None]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Một id giao dịch xuất hiện nhiều lần trong cùng request")
+        return self
 
 
 class TransactionOut(BaseModel):

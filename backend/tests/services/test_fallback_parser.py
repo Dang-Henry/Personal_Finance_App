@@ -169,3 +169,15 @@ def test_api_key_never_appears_in_settings_repr():
     s = Settings(gemini_api_key="super-secret-key-123")
     assert "super-secret-key-123" not in repr(s)
     assert "super-secret-key-123" not in str(s.model_dump())
+
+
+def test_timeout_clamp_logs_a_warning(caplog):
+    with caplog.at_level("WARNING"):
+        GeminiFallbackParser.from_settings(api_key="k", model="m", timeout_ms=3_000)
+    assert "GEMINI_TIMEOUT_MS" in caplog.text
+
+
+def test_timeout_at_or_above_minimum_does_not_warn(caplog):
+    with caplog.at_level("WARNING"):
+        GeminiFallbackParser.from_settings(api_key="k", model="m", timeout_ms=10_000)
+    assert caplog.text == ""

@@ -6,6 +6,7 @@
 - Vẫn hậu kiểm output: mã lạ -> "khac", số tiền <= 0 bị bỏ, ngày kẹp trong [-31, 0].
 """
 
+import logging
 from typing import Literal, Protocol
 
 from google import genai
@@ -15,6 +16,8 @@ from pydantic import BaseModel
 from app.services.parser.categorizer import FALLBACK_CODE
 from app.services.parser.lexicon import load_lexicon
 from app.services.parser.pipeline import ParsedTransaction
+
+logger = logging.getLogger(__name__)
 
 AI_CONFIDENCE = 0.9
 MIN_DATE_OFFSET = -31
@@ -71,7 +74,13 @@ class GeminiFallbackParser:
     ) -> "GeminiFallbackParser | None":
         if not api_key:
             return None
-        timeout_ms = max(timeout_ms, MIN_TIMEOUT_MS)
+        if timeout_ms < MIN_TIMEOUT_MS:
+            logger.warning(
+                "GEMINI_TIMEOUT_MS=%d is below Gemini's minimum deadline; using %d ms",
+                timeout_ms,
+                MIN_TIMEOUT_MS,
+            )
+            timeout_ms = MIN_TIMEOUT_MS
         client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=timeout_ms))
         return cls(client=client, model=model, timeout_ms=timeout_ms)
 

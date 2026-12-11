@@ -185,9 +185,44 @@ def test_confirm_is_idempotent_with_client_ids(client, headers, categories, db_s
     assert len(count) == 1
 
 
-@pytest.mark.parametrize("amount", [0, -5_000, 12.5])
+@pytest.mark.parametrize("amount", [0, -5_000, 12.5, 10**12 + 1, 10**20])
 def test_confirm_rejects_invalid_amount(client, headers, categories, amount):
     assert confirm(client, headers, [item(categories, amount=amount)]).status_code == 422
+
+
+def test_confirm_accepts_amount_at_upper_limit(client, headers, categories):
+    assert confirm(client, headers, [item(categories, amount=10**12)]).status_code == 201
+
+
+def test_confirm_id_owned_by_another_user_is_409(client, headers, categories, db_session):
+    taken = str(uuid.uuid4())
+    assert confirm(client, headers, [item(categories, amount=11_000, id=taken)]).status_code == 201
+
+    other = {"X-Device-ID": str(uuid.uuid4())}
+    resp = confirm(client, other, [item(categories, amount=99_000, id=taken)])
+
+    assert resp.status_code == 409
+    assert taken in resp.json()["detail"]
+    row = db_session.scalar(select(Transaction).where(Transaction.id == uuid.UUID(taken)))
+    assert row.amount == 11_000  # dòng của user đầu không bị đụng tới
+
+
+def test_confirm_conflict_saves_nothing_from_the_batch(client, headers, categories, db_session):
+    taken = str(uuid.uuid4())
+    confirm(client, headers, [item(categories, id=taken)])
+    other = {"X-Device-ID": str(uuid.uuid4())}
+    fresh = str(uuid.uuid4())
+
+    resp = confirm(client, other, [item(categories, id=fresh), item(categories, id=taken)])
+
+    assert resp.status_code == 409
+    assert db_session.scalar(select(Transaction).where(Transaction.id == uuid.UUID(fresh))) is None
+
+
+def test_confirm_rejects_duplicate_ids_in_one_batch(client, headers, categories):
+    dup = str(uuid.uuid4())
+    resp = confirm(client, headers, [item(categories, id=dup), item(categories, id=dup)])
+    assert resp.status_code == 422
 
 
 def test_confirm_rejects_unknown_category(client, headers, categories):
@@ -239,3 +274,23 @@ def test_list_rejects_bad_month_format(client, headers):
     assert (
         client.get("/transactions", params={"month": "12-2026"}, headers=headers).status_code == 422
     )
+
+
+def test_list_rejects_date_and_month_together(client, headers):
+    resp = client.get(
+        "/transactions", params={"date": "2026-11-30", "month": "2026-12"}, headers=headers
+    )
+    assert resp.status_code == 422
+
+
+def test_parse_hides_raw_ai_error_from_client_but_logs_it(
+    client, headers, categories, use_ai, caplog
+):
+    secret = "429 RESOURCE_EXHAUSTED quota for project pfa-prod-123"
+    use_ai(_ScriptedAi(error=AiUnavailableError(secret)))
+    with caplog.at_level("WARNING"):
+        body = post_parse(client, headers, "ăn lẩu 4 người hết 800k chia đều")
+
+    assert body["ai_error"]
+    assert "429" not in body["ai_error"] and "pfa-prod-123" not in body["ai_error"]
+    assert secret in caplog.text

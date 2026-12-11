@@ -1,5 +1,6 @@
 """Nghiệp vụ giao dịch: parse (Regex -> Gemini nếu cần), confirm (lưu DB), liệt kê theo ngày VN."""
 
+import logging
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -13,11 +14,23 @@ from app.repositories import category_repository, transaction_repository
 from app.services.ai.fallback_parser import AiUnavailableError, FallbackParser
 from app.services.parser.pipeline import ParsedTransaction, Route, parse
 
-AI_NOT_CONFIGURED = "AI fallback chưa được cấu hình (thiếu GEMINI_API_KEY)"
+logger = logging.getLogger(__name__)
+
+# Thông báo cố định gửi về app; chi tiết lỗi chỉ nằm trong log server.
+AI_NOT_CONFIGURED = "AI chưa được bật trên máy chủ. Hãy kiểm tra lại số tiền trước khi lưu."
+AI_UNAVAILABLE = "AI tạm thời không xử lý được câu này. Hãy kiểm tra lại số tiền trước khi lưu."
 
 
 class InvalidCategoryError(ValueError):
     pass
+
+
+class IdConflictError(Exception):
+    """Một số id giao dịch đã thuộc về user khác."""
+
+    def __init__(self, ids: list[uuid.UUID]) -> None:
+        self.ids = sorted(str(i) for i in ids)
+        super().__init__(f"Id giao dịch đã tồn tại cho người dùng khác: {', '.join(self.ids)}")
 
 
 @dataclass(frozen=True)
@@ -69,12 +82,15 @@ def parse_input(
 
     if result.requires_ai_fallback:
         if fallback is None:
+            logger.warning("AI fallback skipped: GEMINI_API_KEY is not configured")
             route, ai_error = "ask_user", AI_NOT_CONFIGURED
         else:
             try:
                 ai_transactions = fallback.parse(raw_input, input_method)
             except AiUnavailableError as exc:
-                route, ai_error = "ask_user", f"AI fallback lỗi: {exc}"
+                # Chi tiết SDK (mã lỗi, quota, project) chỉ ghi log server, không gửi về app.
+                logger.warning("AI fallback failed: %s", exc)
+                route, ai_error = "ask_user", AI_UNAVAILABLE
             else:
                 if ai_transactions:
                     transactions, route = ai_transactions, "ok"
@@ -124,7 +140,18 @@ def confirm(
         }
         for i in items
     ]
-    ids = transaction_repository.insert_many(db, rows)
+    ids = [r["id"] for r in rows]
+
+    # Kiểm trước để báo lỗi sớm; kiểm lại sau khi chèn để bắt trường hợp user khác vừa chèn
+    # cùng id. Có xung đột thì rollback cả batch: không lưu dở dang.
+    conflicts = transaction_repository.ids_owned_by_others(db, user.id, ids)
+    if not conflicts:
+        transaction_repository.insert_many(db, rows)
+        conflicts = transaction_repository.ids_owned_by_others(db, user.id, ids)
+    if conflicts:
+        db.rollback()
+        raise IdConflictError(conflicts)
+    db.commit()
     return transaction_repository.get_many(db, user.id, ids)
 
 

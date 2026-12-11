@@ -9,13 +9,23 @@ from sqlalchemy.orm import Session
 from app.models import Transaction
 
 
-def insert_many(db: Session, rows: list[dict]) -> list[uuid.UUID]:
-    """Chèn giao dịch; id trùng (app gửi lại khi sync) thì bỏ qua. Trả về id theo thứ tự."""
-    if not rows:
+def insert_many(db: Session, rows: list[dict]) -> None:
+    """Chèn giao dịch, bỏ qua id đã tồn tại (app gửi lại khi sync). Không commit: service
+    kiểm tra xung đột rồi mới commit hoặc rollback."""
+    if rows:
+        db.execute(insert(Transaction).values(rows).on_conflict_do_nothing(index_elements=["id"]))
+
+
+def ids_owned_by_others(
+    db: Session, user_id: uuid.UUID, ids: Sequence[uuid.UUID]
+) -> list[uuid.UUID]:
+    if not ids:
         return []
-    db.execute(insert(Transaction).values(rows).on_conflict_do_nothing(index_elements=["id"]))
-    db.commit()
-    return [r["id"] for r in rows]
+    return list(
+        db.scalars(
+            select(Transaction.id).where(Transaction.id.in_(ids), Transaction.user_id != user_id)
+        )
+    )
 
 
 def get_many(db: Session, user_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> list[Transaction]:
@@ -25,7 +35,7 @@ def get_many(db: Session, user_id: uuid.UUID, ids: Sequence[uuid.UUID]) -> list[
             select(Transaction).where(Transaction.user_id == user_id, Transaction.id.in_(ids))
         )
     }
-    return [found[i] for i in ids if i in found]
+    return [found[i] for i in dict.fromkeys(ids) if i in found]
 
 
 def list_between(
