@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     parser_confidence_threshold: float = 0.8
     # Số lượt gọi Gemini tối đa mỗi user mỗi ngày (giờ VN), tính cả lượt lỗi.
     ai_daily_limit_per_user: int = 10
+    # Origin trình duyệt được gọi API. Mặc định tắt (production); dev Flutter web thì đặt
+    # CORS_ORIGIN_REGEX trong .env, xem .env.example.
+    cors_origin_regex: str | None = None
 
 
 settings = Settings()
