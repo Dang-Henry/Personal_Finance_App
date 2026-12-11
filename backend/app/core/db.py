@@ -5,7 +5,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+# Mọi session chạy UTC, bất kể cấu hình timezone của server Postgres. Quy đổi sang
+# Asia/Ho_Chi_Minh chỉ làm ở tầng truy vấn/hiển thị.
+engine = create_engine(
+    settings.database_url,
+    pool_pre_ping=True,
+    connect_args={"options": "-c timezone=UTC"},
+)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 

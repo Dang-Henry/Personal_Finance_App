@@ -16,9 +16,12 @@ Quy tắc: luôn ưu tiên on-device/backend trước, chỉ gọi AI khi thật
 - `mobile/lib/{features,data,core}`; STT/OCR ở `core/services/`
 
 ## Quy ước
-- Tiền: `BIGINT`, đơn vị VND, không lẻ. Tuần/ngày tính theo `users.timezone` (mặc định `Asia/Ho_Chi_Minh`).
+- Tiền: `BIGINT` trong DB, `int` trong Python, đơn vị VND, không lẻ (không dùng float).
+- Thời gian: DB lưu UTC (`timestamptz`; mọi session ép `timezone=UTC` trong `app/core/db.py`). Quy đổi sang `users.timezone` (mặc định `Asia/Ho_Chi_Minh`, UTC+7) khi truy vấn/hiển thị. Riêng `transactions.transaction_date` là kiểu `DATE` = ngày lịch theo giờ VN của user. Tuần tính Thứ 2 – Chủ nhật theo giờ VN.
+- Luôn lưu `raw_input` (câu gốc từ voice/OCR/text) cùng `input_method` và `parsed_by` cho mọi giao dịch.
 - Số dư cộng dồn của quỹ "Tiêu không áy náy" được tính từ `transactions`, không lưu thành cột.
-- `weekly_guilt_free = (monthly_income - fixed_expenses - savings_goal) / 4` (theo spec).
+- `weekly_guilt_free = (monthly_income - fixed_expenses - savings_goal) // 4` (chia nguyên).
+- Test chạy trên Postgres thật (`tests/conftest.py`, rollback sau mỗi test); không mock kết quả để pass test.
 - `happiness_score`: 1 Hối hận, 2 Bình thường, 3 Hạnh phúc, NULL chưa chấm.
 - Auth MVP: ẩn danh theo thiết bị. App gửi header `X-Device-ID` (UUID lưu ở `flutter_secure_storage`). Mọi router nghiệp vụ inject `get_current_user` từ `app/api/deps.py` (tự tạo user nếu chưa có; `get_existing_user` thì trả 401). Bảng khác chỉ trỏ vào `users.id`, không trỏ `device_id`/`email`, để nâng lên Google/Apple chỉ sửa `deps.py`.
 - Làm theo từng milestone, không viết toàn bộ trong một lượt. Parser tiếng Việt bắt buộc có unit test.
